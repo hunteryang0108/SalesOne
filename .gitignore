@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+dist/
+.env
+.env.local
+.data/
+*.tsbuildinfo
+next-env.d.ts
+nginx/certs/*.pem
+
+design/
+design_update/
+
+CLAUDE.md
+DEPLOYMENT.md
+SPEC.md

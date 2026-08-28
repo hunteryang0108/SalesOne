@@ -1,0 +1,59 @@
+# 由 nginx:alpine 的 envsubst 產生（${DOMAIN} 來自 .env，
+# NGINX_ENVSUBST_FILTER 限定只換這一個，不會動到 $host 這類 nginx 變數）。
+
+upstream salesone_app {
+    server app:3000;
+    keepalive 32;
+}
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name ${DOMAIN};
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    http2 on;
+    server_name ${DOMAIN};
+
+    ssl_certificate     /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    # 確定不會再退回 HTTP 之後再開
+    # add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # 名片／收據／錄音上傳
+    client_max_body_size 25m;
+
+    location / {
+        proxy_pass http://salesone_app;
+
+        # HTTP/1.1 + 空 Connection 才吃得到 upstream 的 keepalive。
+        # 生產環境沒有 WebSocket；之後真的需要再換成 upgrade 那組 header。
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # LINE webhook 的簽章是對 raw body 算的。
+        # nginx 不會改動 body，但也別在這條 location 掛任何會改寫 body 的模組。
+        proxy_request_buffering on;
+
+        # /api/assistant/message 會等 OpenAI，逾時給寬一點
+        proxy_connect_timeout  10s;
+        proxy_send_timeout    120s;
+        proxy_read_timeout    120s;
+    }
+}

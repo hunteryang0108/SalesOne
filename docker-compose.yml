@@ -1,0 +1,106 @@
+# 正式部署：Postgres + app + worker + nginx（SSL termination），全部 alpine。
+#
+#   cp .env.example .env && vi .env             # POSTGRES_PASSWORD / DATABASE_URL / 模型 key
+#
+#   先不含 nginx 把服務跑起來驗證（不需要網域與憑證）：
+#     docker compose up -d --build db init app worker
+#     curl http://127.0.0.1:3000/api/health
+#
+#   要對外服務時，把憑證放進 nginx/certs/{fullchain,privkey}.pem、.env 設好 DOMAIN，再：
+#     docker compose up -d nginx
+#
+# 第一次啟動時 init 會建表並灌 seed；之後重啟不會覆蓋資料。
+# 要重灌：/admin 的 Reset Demo，或 docker compose run --rm init node dist/init.cjs --force
+
+name: salesone
+
+# app / worker / init 共用同一個 image 與同一份 .env，只換 command。
+# 明確指定 image 名稱很重要：不指定的話 compose 會照服務名各建一份
+# （salesone-app / salesone-worker），只重建其中一個就會版本不一致。
+x-runtime: &runtime
+  build: .
+  image: salesone:latest
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    init:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-salesone}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?請先在 .env 設 POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-salesone}
+      TZ: ${TZ:-Asia/Taipei}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-salesone} -d ${POSTGRES_DB:-salesone}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    # 預設不對外開埠。要從 VM 用 psql 連進來再打開（只綁 localhost）：
+    # ports: ["127.0.0.1:5432:5432"]
+
+  # 一次性：建表 +（僅在空庫時）灌 seed，跑完就結束。
+  init:
+    build: .
+    image: salesone:latest
+    env_file: .env
+    command: ["node", "dist/init.cjs"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *runtime
+    # 只綁 localhost：nginx 走內部網路，這個埠是給你在 VM 上驗證與跑 smoke 用的
+    ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
+    environment:
+      # worker 是獨立容器，app 不要再跑一份
+      WORKER_INLINE: "0"
+    volumes:
+      # 名片／收據／錄音存這裡，app 與 worker 必須掛同一份
+      - media:/app/.data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # 背景 job：LINE event、Vision、Transcription。
+  worker:
+    <<: *runtime
+    command: ["node", "dist/worker.cjs"]
+    volumes:
+      - media:/app/.data
+
+  # SSL termination + 反向代理。
+  # 憑證自己放：nginx/certs/fullchain.pem 與 nginx/certs/privkey.pem。
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      # 只讓 envsubst 換這一個變數，別動到 nginx 自己的 $變數
+      NGINX_ENVSUBST_FILTER: "DOMAIN"
+    volumes:
+      # 命名成 default.conf.template，產生的 default.conf 會直接蓋掉 image 內建那份
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      app:
+        condition: service_started
+
+volumes:
+  pgdata:
+  media:

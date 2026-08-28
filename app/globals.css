@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens —— 數值照抄 design/README.md 的「Design Tokens」一節。
+ * 灰階為主；藍只給可操作與 AI 結果，琥珀只給風險與待確認。
+ * 之後有品牌色時只換這裡的值，不用改結構。
+ */
+@theme {
+  --color-ink: #17191c;
+  --color-ink-2: #3f423f;
+  --color-text-2: #4b4e50;
+  --color-text-3: #6c6a64;
+  --color-text-4: #8d8a83;
+
+  --color-line-1: #dcd9d2;
+  --color-line-2: #e6e3dc;
+  --color-line-3: #f0ede6;
+
+  --color-surface: #ffffff;
+  --color-canvas-app: #f4f2ee;
+  --color-canvas-doc: #eceae6;
+  --color-fill: #f6f4f0;
+
+  --color-action: #2f5d8a;
+  --color-action-line: #b9cadb;
+  --color-action-bg: #f7f9fb;
+
+  --color-warn: #a06a1f;
+  --color-warn-line: #d9c39a;
+  --color-warn-bg: #faf5ec;
+
+  /* 字級照設計稿的 px 值，t125 = 12.5px */
+  --text-t19: 19px;
+  --text-t17: 17px;
+  --text-t15: 15px;
+  --text-t13: 13px;
+  --text-t125: 12.5px;
+  --text-t12: 12px;
+  --text-t115: 11.5px;
+  --text-t11: 11px;
+  --text-t105: 10.5px;
+  --text-t10: 10px;
+  --text-t95: 9.5px;
+
+  --font-sans: 'IBM Plex Sans', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --radius-tag: 3px;
+  --radius-btn: 4px;
+  --radius-card: 6px;
+  --radius-screen: 10px;
+  --radius-chip: 14px;
+
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.07);
+}
+
+html, body {
+  background: var(--color-canvas-app);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-wrap: pretty;
+}
+
+/* 區塊標題：mono medium 9.5px、letter-spacing .07em、色 text-4 */
+.section-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-t95);
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  color: var(--color-text-4);
+  text-transform: uppercase;
+}
+
+/* MINI App 的可點區域不小於 44px 高 */
+.tap {
+  min-height: 44px;
+}
